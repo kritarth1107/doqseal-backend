@@ -30,6 +30,16 @@ function normalizeMobile(mobile: string): string {
   return mobile.replace(/[^\d+]/g, '').trim();
 }
 
+function canonicalMobile(mobile: string): string {
+  return mobile.replace(/\D/g, '');
+}
+
+function publicLogoUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith('https://') || url.startsWith('http://')) return url;
+  return null;
+}
+
 function isActiveLink(link: {
   status: string;
   expiresAt?: Date | null;
@@ -280,7 +290,7 @@ export class RequestLinkService {
       expiresAt: link.expiresAt,
       branding: {
         organisationName: org?.name || 'DoqSeal',
-        logoUrl: org?.logoUrl || null,
+        logoUrl: publicLogoUrl(org?.logoUrl),
         website: org?.website || null,
       },
     };
@@ -460,6 +470,8 @@ export class RequestLinkService {
     }> = [];
 
     const now = new Date();
+    let submissionId = '';
+    try {
     for (const file of params.files) {
       const req = reqMap.get(file.requirementId);
       if (!req) throw new Error('Unknown document requirement');
@@ -484,6 +496,7 @@ export class RequestLinkService {
         consentGivenAt: now,
         sharedWithOrganisation: true,
         retentionDays: 15,
+        intake: true,
       });
 
       uploadedFiles.push({
@@ -493,7 +506,7 @@ export class RequestLinkService {
       });
     }
 
-    const submissionId = uuidv4();
+    submissionId = uuidv4();
     await RequestSubmission.create({
       submissionId,
       requestLinkId: link.requestLinkId,
@@ -512,6 +525,15 @@ export class RequestLinkService {
         slug: link.slug,
       },
     });
+
+    } catch (error) {
+      await Promise.all(
+        uploadedFiles.map((file) =>
+          documentService.discardIntakeUpload(link.organisationId, file.documentId)
+        )
+      );
+      throw error;
+    }
 
     await webhookService.dispatchOrganisationWebhooks(link.organisationId, {
       event: 'request_link.submitted',
@@ -654,7 +676,7 @@ export class RequestLinkService {
 
   public async resolveOrgByCollectHost(hostname: string) {
     const host = hostname.trim().toLowerCase();
-    if (host === 'collect.doqseal.com' || host === 'localhost') {
+    if (host === 'collect.doqseal.com' || host === 'app.doqseal.com' || host === 'localhost') {
       return null;
     }
     const org = await Organisation.findOne({
@@ -688,7 +710,12 @@ export class RequestLinkService {
       };
       if (payload.channel !== channel) throw new Error('bad channel');
       if (payload.requestLinkId !== requestLinkId) throw new Error('bad link');
-      if (payload.target !== target) throw new Error('bad target');
+      const sameTarget =
+        channel === 'mobile'
+          ? canonicalMobile(payload.target) === canonicalMobile(target) &&
+            canonicalMobile(target).length > 0
+          : payload.target === target;
+      if (!sameTarget) throw new Error('bad target');
       if (Date.now() - payload.verifiedAt > 60 * 60 * 1000) {
         throw new Error('expired');
       }
@@ -713,7 +740,7 @@ export class RequestLinkService {
     const collectBase =
       process.env.COLLECT_PUBLIC_URL ||
       process.env.NEXT_PUBLIC_COLLECT_URL ||
-      'https://collect.doqseal.com';
+      'https://app.doqseal.com';
     return {
       requestLinkId: item.requestLinkId,
       organisationId: item.organisationId,

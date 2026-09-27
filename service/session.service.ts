@@ -1,4 +1,5 @@
 import Session from '../model/session.model';
+import { forgetMembership, forgetSessionsForUser } from '../utils/auth-lookup-cache';
 import User from '../model/user.model';
 import Membership from '../model/membership.model';
 
@@ -61,6 +62,7 @@ export class SessionService {
     if (result.matchedCount === 0) {
       throw new Error('Session not found or already revoked');
     }
+    forgetSessionsForUser(userId);
   }
 
   public async deleteAccount(userId: string): Promise<void> {
@@ -81,6 +83,8 @@ export class SessionService {
       { userId, deletedAt: null },
       { deletedAt: new Date() }
     );
+    forgetSessionsForUser(userId);
+    forgetMembership(userId);
   }
 }
 

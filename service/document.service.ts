@@ -124,6 +124,8 @@ export class DocumentService {
     sharedWithOrganisation?: boolean;
     retentionDays?: number | null;
     keepForever?: boolean;
+    /** Public request-link intake. The uploader is the link, not a signed-in member. */
+    intake?: boolean;
   }) {
     const {
       userId,
@@ -143,7 +145,9 @@ export class DocumentService {
         ? String(params.projectId).trim()
         : null;
 
-    await assertUserInOrganisation(userId, organisationId);
+    if (!params.intake) {
+      await assertUserInOrganisation(userId, organisationId);
+    }
     await quotaService.assertUploadAllowed(organisationId, buffer.length);
 
     const demoTrf = await demoService.isDemoTrfProject(organisationId, projectId);
@@ -192,15 +196,17 @@ export class DocumentService {
         organisationId,
         deletedAt: null,
         status: 'active',
-        ...visibilityFilter(userId, 'createdBy'),
+        ...(params.intake ? {} : visibilityFilter(userId, 'createdBy')),
       }).lean();
 
       if (!project) {
         throw new Error('Project not found');
       }
 
-      // Private project uploads stay private unless explicitly shared
-      if (project.sharedWithOrganisation === false) {
+      // Customer uploads on a request link stay visible to the organisation.
+      if (params.intake) {
+        sharedWithOrganisation = true;
+      } else if (project.sharedWithOrganisation === false) {
         sharedWithOrganisation = false;
       } else if (typeof params.sharedWithOrganisation !== 'boolean') {
         sharedWithOrganisation = true;
@@ -514,6 +520,35 @@ export class DocumentService {
       mimeType: document.mimeType,
       filename: document.originalFilename,
     };
+  }
+
+  /** Hide a request-link file that was stored before the submission failed. */
+  public async discardIntakeUpload(organisationId: string, documentId: string) {
+    const document = await Document.findOne({
+      documentId,
+      organisationId,
+      deletedAt: null,
+    });
+    if (!document) return;
+    if (!document.filePurgedAt && document.storagePath) {
+      try {
+        await deleteEncryptedObject({
+          storagePath: document.storagePath,
+          storageUri: document.storageUri,
+          storageProvider: document.storageProvider,
+        });
+      } catch {
+        // The row is still hidden below if the blob is already gone.
+      }
+    }
+    document.deletedAt = new Date();
+    document.filePurgedAt = document.filePurgedAt || new Date();
+    document.size = 0;
+    document.storagePath = '';
+    document.storageUri = null;
+    document.encryption = null;
+    document.isEncrypted = false;
+    await document.save();
   }
 
   public async deleteDocument(
