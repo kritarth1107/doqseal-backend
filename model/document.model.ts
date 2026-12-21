@@ -49,6 +49,10 @@ export interface IDocument extends MongooseDocument {
   keepForever?: boolean;
   /** When the original file is scheduled to be purged (null if forever) */
   fileExpiresAt?: Date | null;
+  /** Comprehensive metadata extracted from the file (PDF info, EXIF, hashes, etc.) */
+  fileMetadata?: Record<string, unknown> | null;
+  /** When fileMetadata was extracted */
+  fileMetadataExtractedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -162,6 +166,14 @@ const DocumentSchema: Schema = new Schema(
       type: Date,
       default: null,
       index: true,
+    },
+    fileMetadata: {
+      type: Schema.Types.Mixed,
+      default: null,
+    },
+    fileMetadataExtractedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

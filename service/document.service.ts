@@ -7,6 +7,7 @@ import Extraction from '../model/extraction.model';
 import ExtractionJob from '../model/extractionJob.model';
 import User from '../model/user.model';
 import { v4 as uuidv4 } from 'uuid';
+import { extractFileMetadata, type FileMetadata } from './fileMetadataExtractor.service';
 import {
   buildObjectKey,
   deleteEncryptedObject,
@@ -259,6 +260,15 @@ export class DocumentService {
     const envelope = encryptBuffer(buffer, organisationId);
     const stored = await putEncryptedObject(objectKey, envelope.ciphertext);
 
+    let fileMetadata: FileMetadata | null = null;
+    let fileMetadataExtractedAt: Date | null = null;
+    try {
+      fileMetadata = await extractFileMetadata(buffer, originalFilename, mimeType);
+      fileMetadataExtractedAt = new Date();
+    } catch (err) {
+      console.warn('[document.upload] Failed to extract file metadata:', err);
+    }
+
     const document = await Document.create({
       documentId,
       organisationId,
@@ -285,6 +295,8 @@ export class DocumentService {
       retentionDays: retention.retentionDays,
       keepForever: retention.keepForever,
       fileExpiresAt: retention.fileExpiresAt,
+      fileMetadata: fileMetadata as unknown as Record<string, unknown> | null,
+      fileMetadataExtractedAt,
     });
 
     await quotaService.incrementUploadCount(organisationId);
@@ -371,6 +383,7 @@ export class DocumentService {
       deletedAt: null,
       ...visibilityFilter(userId, 'uploadedBy'),
     })
+      .select('-fileMetadata')
       .sort({ createdAt: -1 })
       .lean();
 
@@ -460,6 +473,8 @@ export class DocumentService {
         retentionDays: document.retentionDays ?? null,
         keepForever: Boolean(document.keepForever),
         fileExpiresAt: document.fileExpiresAt || null,
+        fileMetadata: (document as any).fileMetadata || null,
+        fileMetadataExtractedAt: (document as any).fileMetadataExtractedAt || null,
         createdAt: document.createdAt,
         updatedAt: document.updatedAt,
       },
@@ -730,6 +745,7 @@ export class DocumentService {
     const limit = Math.min(Math.max(options.limit ?? 100, 1), 500);
 
     const documents = await Document.find(filter)
+      .select('-fileMetadata')
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean();
@@ -760,6 +776,88 @@ export class DocumentService {
       organisationId,
       documentId
     );
+  }
+
+  public async getDocumentMetadata(
+    userId: string,
+    organisationId: string,
+    documentId: string,
+    options: { refresh?: boolean } = {}
+  ): Promise<{
+    fileMetadata: FileMetadata;
+    extractedAt: string;
+    cached: boolean;
+  }> {
+    await assertUserInOrganisation(userId, organisationId);
+
+    const document = await Document.findOne({
+      documentId,
+      organisationId,
+      deletedAt: null,
+      ...visibilityFilter(userId, 'uploadedBy'),
+    });
+
+    if (!document) {
+      throw new Error('Document not found');
+    }
+
+    const docAny = document as any;
+
+    if (docAny.fileMetadata && !options.refresh) {
+      return {
+        fileMetadata: docAny.fileMetadata as FileMetadata,
+        extractedAt: docAny.fileMetadataExtractedAt
+          ? new Date(docAny.fileMetadataExtractedAt).toISOString()
+          : new Date().toISOString(),
+        cached: true,
+      };
+    }
+
+    if (document.filePurgedAt || !document.storagePath) {
+      throw new Error(
+        'Original file was removed from storage; metadata extraction requires the source file'
+      );
+    }
+
+    const encryptedBytes = await getEncryptedObject({
+      storagePath: document.storagePath,
+      storageUri: document.storageUri,
+      storageProvider: document.storageProvider,
+    });
+
+    let plaintext: Buffer;
+    if (!document.isEncrypted || !document.encryption) {
+      plaintext = encryptedBytes;
+    } else {
+      plaintext = decryptBuffer(
+        {
+          ciphertext: encryptedBytes,
+          iv: document.encryption.iv,
+          authTag: document.encryption.authTag,
+          encryptedDEK: document.encryption.encryptedDEK,
+          dekIv: document.encryption.dekIv,
+          dekAuthTag: document.encryption.dekAuthTag,
+        },
+        organisationId
+      );
+    }
+
+    const fileMetadata = await extractFileMetadata(
+      plaintext,
+      document.originalFilename,
+      document.mimeType
+    );
+    const extractedAt = new Date();
+
+    document.set('fileMetadata', fileMetadata as unknown as Record<string, unknown>);
+    document.set('fileMetadataExtractedAt', extractedAt);
+    await document.save();
+
+    return {
+      fileMetadata,
+      extractedAt: extractedAt.toISOString(),
+      cached: false,
+    };
   }
 }
 
