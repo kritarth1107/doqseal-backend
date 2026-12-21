@@ -177,6 +177,14 @@ export const DocumentIdParams = z.object({
   documentId: z.string(),
 });
 
+/** Query for GET /documents/:documentId/metadata. Must stay a Zod schema — the global validator compiler calls Zod safeParse, and a raw JSON Schema object throws on every request. */
+export const DocumentMetadataQuery = z.object({
+  refresh: z
+    .enum(['true', 'false'])
+    .optional()
+    .describe('Force re-extraction of metadata'),
+});
+
 // ── Jobs ──────────────────────────────────────────────
 export const JobIdParams = z.object({
   jobId: z.string(),

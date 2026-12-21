@@ -5,6 +5,7 @@ import {
   ApiSuccessSchema,
   DocumentIdParams,
   DocumentListQuery,
+  DocumentMetadataQuery,
   bearerSecurity,
   errorResponses,
 } from '../openapi/schemas';
@@ -125,12 +126,7 @@ export const documentRouter: FastifyPluginAsync = async (
           'Pass ?refresh=true to force re-extraction.',
         security: bearerSecurity,
         params: DocumentIdParams,
-        querystring: {
-          type: 'object',
-          properties: {
-            refresh: { type: 'string', enum: ['true', 'false'], description: 'Force re-extraction of metadata' },
-          },
-        },
+        querystring: DocumentMetadataQuery,
         response: { 200: ApiSuccessSchema, ...errorResponses },
       },
     },
