@@ -137,6 +137,10 @@ export class CashfreeClient {
     return Boolean(config.cashfree.appId && config.cashfree.secretKey);
   }
 
+  public isWebhookConfigured(): boolean {
+    return Boolean(config.cashfree.webhookSecret || config.cashfree.secretKey);
+  }
+
   public getCheckoutMode(): 'sandbox' | 'production' {
     return config.cashfree.env === 'production' ? 'production' : 'sandbox';
   }

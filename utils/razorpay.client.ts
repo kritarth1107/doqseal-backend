@@ -301,6 +301,10 @@ export class RazorpayClient {
     return Boolean(config.razorpay.keyId && config.razorpay.keySecret);
   }
 
+  public isWebhookConfigured(): boolean {
+    return Boolean(config.razorpay.webhookSecret || config.razorpay.keySecret);
+  }
+
   public getKeyId(): string | undefined {
     return config.razorpay.keyId;
   }
