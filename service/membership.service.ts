@@ -84,15 +84,12 @@ export class MembershipService {
 
     const acceptUrl = `${config.server.liveFrontendUrl}/invite/${token}`;
 
-    await EmailUtil.sendEmail({
+    await EmailUtil.sendTeamInviteEmail({
       to: normalizedEmail,
-      subject: `You've been invited to join ${organisation.name}`,
-      html: `
-        <p>You have been invited to join <strong>${organisation.name}</strong> as a <strong>${role}</strong>.</p>
-        <p><a href="${acceptUrl}">Accept invitation</a></p>
-        <p>This invite expires on ${expiresAt.toISOString()}.</p>
-      `,
-      text: `You have been invited to join ${organisation.name} as a ${role}. Accept: ${acceptUrl}`,
+      organisationName: organisation.name,
+      role,
+      acceptUrl,
+      expiresAt,
     });
 
     await auditService.logEvent({

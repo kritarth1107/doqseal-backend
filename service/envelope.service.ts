@@ -218,22 +218,14 @@ export class EnvelopeService {
     signer: IEnvelopeSigner
   ) {
     const signingUrl = `${process.env.LIVE_FRONTEND_URL || 'http://localhost:3000'}/sign/public/${signer.accessToken}`;
-    const subject = `Please sign: ${envelope.title}`;
-    const text = [
-      `Hello ${signer.name},`,
-      '',
-      `You have been asked to sign "${envelope.title}".`,
-      envelope.message ? `\n${envelope.message}\n` : '',
-      `Open this link to review and sign: ${signingUrl}`,
-    ].join('\n');
 
     try {
-      await EmailUtil.sendEmail({
+      await EmailUtil.sendSigningInviteEmail({
         to: signer.email,
-        subject,
-        text,
-        html: `<p>${text.replace(/\n/g, '<br/>')}</p>`,
-        from: 'DoqSeal Security <security@mail.doqseal.com>',
+        signerName: signer.name,
+        envelopeTitle: envelope.title,
+        message: envelope.message,
+        signingUrl,
       });
 
       return {
