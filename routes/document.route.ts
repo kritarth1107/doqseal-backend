@@ -114,6 +114,30 @@ export const documentRouter: FastifyPluginAsync = async (
   );
 
   fastify.get(
+    '/:documentId/metadata',
+    {
+      schema: {
+        tags: ['Documents'],
+        summary: 'Get comprehensive file metadata (PDF info, EXIF, hashes, etc.)',
+        description:
+          'Returns extracted file metadata including hashes, PDF info, image EXIF, Office properties, and security signals. ' +
+          'Performs lazy extraction for documents uploaded before this feature. ' +
+          'Pass ?refresh=true to force re-extraction.',
+        security: bearerSecurity,
+        params: DocumentIdParams,
+        querystring: {
+          type: 'object',
+          properties: {
+            refresh: { type: 'string', enum: ['true', 'false'], description: 'Force re-extraction of metadata' },
+          },
+        },
+        response: { 200: ApiSuccessSchema, ...errorResponses },
+      },
+    },
+    documentController.getMetadata
+  );
+
+  fastify.get(
     '/:documentId',
     {
       schema: {

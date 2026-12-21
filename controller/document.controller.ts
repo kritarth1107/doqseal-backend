@@ -311,6 +311,37 @@ export class DocumentController {
       return responseUtil.error(reply, message, status);
     }
   }
+
+  public async getMetadata(request: FastifyRequest, reply: FastifyReply) {
+    const sessionUser = (request as any).user;
+    const { documentId } = request.params as { documentId: string };
+    const { refresh } = request.query as { refresh?: string };
+
+    try {
+      const organisationId = resolveOrganisationId(request);
+      const result = await documentService.getDocumentMetadata(
+        sessionUser.userId,
+        organisationId,
+        documentId,
+        { refresh: refresh === 'true' }
+      );
+
+      return responseUtil.success(
+        reply,
+        result.cached ? 'File metadata retrieved from cache' : 'File metadata extracted',
+        result
+      );
+    } catch (error: any) {
+      const message = error.message || 'Failed to get file metadata';
+      const status =
+        error.message === 'Document not found'
+          ? 404
+          : error.message?.includes('removed from storage')
+            ? 410
+            : 500;
+      return responseUtil.error(reply, message, status);
+    }
+  }
 }
 
 export default new DocumentController();
