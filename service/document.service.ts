@@ -1,6 +1,7 @@
 ﻿import crypto from 'crypto';
 import path from 'path';
 import Document from '../model/document.model';
+import Organisation from '../model/organisation.model';
 import Project from '../model/project.model';
 import Extraction from '../model/extraction.model';
 import ExtractionJob from '../model/extractionJob.model';
@@ -91,17 +92,44 @@ function toListItem(doc: any) {
   };
 }
 
-function resolveRetention(params: {
+async function resolveRetention(params: {
   retentionDays?: number | null;
   keepForever?: boolean;
-}): { retentionDays: number | null; keepForever: boolean; fileExpiresAt: Date | null } {
-  if (params.keepForever) {
+  organisationId?: string;
+}): Promise<{ retentionDays: number | null; keepForever: boolean; fileExpiresAt: Date | null }> {
+  const hasExplicitKeepForever = typeof params.keepForever === 'boolean';
+  const hasExplicitRetentionDays = typeof params.retentionDays === 'number' && !Number.isNaN(params.retentionDays);
+
+  if (hasExplicitKeepForever && params.keepForever) {
     return { retentionDays: null, keepForever: true, fileExpiresAt: null };
   }
-  let days =
-    typeof params.retentionDays === 'number' && !Number.isNaN(params.retentionDays)
-      ? Math.floor(params.retentionDays)
-      : DEFAULT_RETENTION_DAYS;
+
+  let orgDefaults: { defaultRetentionDays?: number | null; defaultKeepForever?: boolean } = {};
+
+  if (!hasExplicitKeepForever && !hasExplicitRetentionDays && params.organisationId) {
+    const org = await Organisation.findOne({
+      publicId: params.organisationId,
+      deletedAt: null,
+    }).select('privacy').lean();
+
+    if (org && (org as any).privacy) {
+      orgDefaults = (org as any).privacy;
+    }
+  }
+
+  if (!hasExplicitKeepForever && !hasExplicitRetentionDays && orgDefaults.defaultKeepForever) {
+    return { retentionDays: null, keepForever: true, fileExpiresAt: null };
+  }
+
+  let days: number;
+  if (hasExplicitRetentionDays) {
+    days = Math.floor(params.retentionDays as number);
+  } else if (!hasExplicitKeepForever && !hasExplicitRetentionDays && typeof orgDefaults.defaultRetentionDays === 'number') {
+    days = Math.floor(orgDefaults.defaultRetentionDays);
+  } else {
+    days = DEFAULT_RETENTION_DAYS;
+  }
+
   if (days < MIN_RETENTION_DAYS) {
     throw new Error(
       `File retention must be at least ${MIN_RETENTION_DAYS} days (or keep forever)`
@@ -134,9 +162,10 @@ export class DocumentService {
       buffer,
       consentGivenAt,
     } = params;
-    const retention = resolveRetention({
+    const retention = await resolveRetention({
       retentionDays: params.retentionDays,
       keepForever: params.keepForever,
+      organisationId,
     });
     let mimeType = params.mimeType;
 

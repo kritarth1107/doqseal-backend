@@ -32,6 +32,7 @@ export class UserService {
         if (org) {
           userOrganisations.push({
             organisationId: userOrg.organisationId,
+            orgNumber: (org as any).orgNumber || null,
             name: org.name,
             role: userOrg.role,
             logoUrl: org.logoUrl || null,
@@ -170,6 +171,7 @@ export class UserService {
 
     return {
       organisationId: organisation.publicId,
+      orgNumber: (organisation as any).orgNumber || null,
       name: organisation.name,
       website: organisation.website,
       logoUrl: organisation.logoUrl,

@@ -1,10 +1,12 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import crypto from 'crypto';
 
 /**
  * Organisation Interface for TypeScript
  */
 export interface IOrganisation extends Document {
   publicId?: string;
+  orgNumber?: number;
   name: string;
   slug: string;
   planDetails?: any;
@@ -63,6 +65,12 @@ export interface IOrganisation extends Document {
     esign?: boolean;
   };
 
+  privacy?: {
+    defaultRetentionDays?: number | null;
+    defaultKeepForever?: boolean;
+    lastPurgeAt?: Date | null;
+  };
+
   deletedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -79,6 +87,13 @@ const OrganisationSchema: Schema = new Schema(
       sparse: true,
       index: true,
       comment: 'Public ID for external references',
+    },
+    orgNumber: {
+      type: Number,
+      unique: true,
+      sparse: true,
+      index: true,
+      comment: 'Unique 8-digit organisation identifier',
     },
     name: {
       type: String,
@@ -197,6 +212,14 @@ const OrganisationSchema: Schema = new Schema(
       },
       default: { bundles: true, esign: false },
     },
+    privacy: {
+      type: {
+        defaultRetentionDays: { type: Number, default: null },
+        defaultKeepForever: { type: Boolean, default: false },
+        lastPurgeAt: { type: Date, default: null },
+      },
+      default: {},
+    },
     deletedAt: {
       type: Date,
       default: null,
@@ -229,6 +252,34 @@ OrganisationSchema.index(
     },
   }
 );
+
+/**
+ * Generate a unique 8-digit organisation number.
+ * Uses crypto.randomInt for cryptographic randomness.
+ * Checks for uniqueness and retries if the number exists.
+ */
+export async function generateUniqueOrgNumber(): Promise<number> {
+  const MAX_ATTEMPTS = 10;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const candidate = crypto.randomInt(10000000, 100000000);
+    const existing = await Organisation.findOne({ orgNumber: candidate }).lean();
+    if (!existing) {
+      return candidate;
+    }
+  }
+  throw new Error('Failed to generate unique organisation number after maximum attempts');
+}
+
+OrganisationSchema.pre('save', async function (next) {
+  if (this.isNew && !this.orgNumber) {
+    try {
+      this.orgNumber = await generateUniqueOrgNumber();
+    } catch (err) {
+      return next(err as Error);
+    }
+  }
+  next();
+});
 
 /**
  * Organisation Model

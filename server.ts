@@ -42,6 +42,7 @@ import { domainAccessRouter } from './routes/domainAccess.route';
 import { requestLinkRouter, requestLinkPublicRouter, collectDomainRouter } from './routes/requestLink.route';
 import { bundleTemplateRouter } from './routes/bundleTemplate.route';
 import { bundleRouter } from './routes/bundle.route';
+import { privacyRouter } from './routes/privacy.route';
 
 
 
@@ -185,6 +186,7 @@ export class ServerSetup {
     this.app.register(userRouter, { prefix: `/${apiPrefix}/user` });
     this.app.register(apiKeyRouter, { prefix: `/${apiPrefix}/api-wickets` });
     this.app.register(organisationRouter, { prefix: `/${apiPrefix}/organisations` });
+    this.app.register(privacyRouter, { prefix: `/${apiPrefix}/organisations` });
     this.app.register(domainAccessRouter, { prefix: `/${apiPrefix}/organisations` });
     this.app.register(collectDomainRouter, { prefix: `/${apiPrefix}/organisations` });
     this.app.register(membershipRouter, { prefix: `/${apiPrefix}/organisations` });

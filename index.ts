@@ -187,6 +187,12 @@ class ServerManager {
       const seeded = await planService.seedDefaultPlans();
       console.log(`✅ Plans catalog ready (${seeded} plans)`);
 
+      const organisationService = (await import('./service/organisation.service')).default;
+      const backfilled = await organisationService.backfillOrgNumbers();
+      if (backfilled > 0) {
+        console.log(`✅ Backfilled orgNumber for ${backfilled} organisations`);
+      }
+
       console.log('🐇 Connecting to RabbitMQ...');
       await RabbitMQUtil.init();
       console.log('✅ RabbitMQ connection established');
