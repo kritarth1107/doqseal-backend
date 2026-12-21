@@ -1,10 +1,12 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import crypto from 'crypto';
 
 /**
  * User Interface for TypeScript
  */
 export interface IUser extends Document {
   userId: string;
+  userNumber?: number;
   name: string;
   email: string;
   avatar?: string;
@@ -43,6 +45,13 @@ const UserSchema: Schema = new Schema(
       required: true,
       index: true,
       comment: 'Unique business ID for the user (e.g., UUID)',
+    },
+    userNumber: {
+      type: Number,
+      unique: true,
+      sparse: true,
+      index: true,
+      comment: 'Unique 12-digit user identifier',
     },
     name: {
       type: String,
@@ -126,6 +135,34 @@ const UserSchema: Schema = new Schema(
 UserSchema.index({ organisationId: 1, deletedAt: 1 });
 UserSchema.index({ email: 1, deletedAt: 1 });
 UserSchema.index({ userId: 1, deletedAt: 1 });
+
+/**
+ * Generate a unique 12-digit user number.
+ * Uses crypto.randomInt for cryptographic randomness.
+ * Checks for uniqueness and retries if the number exists.
+ */
+export async function generateUniqueUserNumber(): Promise<number> {
+  const MAX_ATTEMPTS = 10;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const candidate = crypto.randomInt(100_000_000_000, 1_000_000_000_000);
+    const existing = await User.findOne({ userNumber: candidate }).lean();
+    if (!existing) {
+      return candidate;
+    }
+  }
+  throw new Error('Failed to generate unique user number after maximum attempts');
+}
+
+UserSchema.pre('save', async function (next) {
+  if (this.isNew && !this.userNumber) {
+    try {
+      this.userNumber = await generateUniqueUserNumber();
+    } catch (err) {
+      return next(err as Error);
+    }
+  }
+  next();
+});
 
 /**
  * User Model

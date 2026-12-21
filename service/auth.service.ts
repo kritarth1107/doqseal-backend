@@ -139,6 +139,8 @@ export class AuthService {
 
     return {
       user: {
+        userId: user.userId,
+        userNumber: (user as any).userNumber || null,
         email: user.email,
         name: user.name,
         organisationName
@@ -216,6 +218,8 @@ export class AuthService {
 
     return {
       user: {
+        userId: user.userId,
+        userNumber: (user as any).userNumber || null,
         email: user.email,
         name: user.name,
         organisationName
