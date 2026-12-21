@@ -1,4 +1,4 @@
-import Organisation from '../model/organisation.model';
+import Organisation, { generateUniqueOrgNumber } from '../model/organisation.model';
 import Membership from '../model/membership.model';
 import User from '../model/user.model';
 import Document from '../model/document.model';
@@ -44,6 +44,7 @@ export class OrganisationService {
 
     return {
       organisationId: organisation.publicId,
+      orgNumber: (organisation as any).orgNumber || null,
       name: organisation.name,
       slug: organisation.slug,
       website: organisation.website,
@@ -320,6 +321,54 @@ export class OrganisationService {
       logoUrl: uploaded.url,
       organisationId,
     };
+  }
+
+  /**
+   * Backfill orgNumber for all existing organisations that don't have one.
+   * Called at startup to ensure all organisations have a unique 8-digit orgNumber.
+   */
+  public async backfillOrgNumbers(): Promise<number> {
+    const orgsWithoutNumber = await Organisation.find({
+      $or: [
+        { orgNumber: { $exists: false } },
+        { orgNumber: null },
+      ],
+      deletedAt: null,
+    });
+
+    let backfilledCount = 0;
+
+    for (const org of orgsWithoutNumber) {
+      let attempts = 0;
+      const maxAttempts = 5;
+
+      while (attempts < maxAttempts) {
+        try {
+          const newNumber = await generateUniqueOrgNumber();
+          org.orgNumber = newNumber;
+          await org.save();
+          backfilledCount++;
+          break;
+        } catch (err: unknown) {
+          const error = err as { code?: number };
+          if (error.code === 11000) {
+            attempts++;
+            if (attempts >= maxAttempts) {
+              console.error(`[backfill] Failed to assign orgNumber to org ${org.publicId} after ${maxAttempts} attempts`);
+            }
+          } else {
+            console.error(`[backfill] Error assigning orgNumber to org ${org.publicId}:`, err);
+            break;
+          }
+        }
+      }
+    }
+
+    if (backfilledCount > 0) {
+      console.log(`[backfill] Assigned orgNumber to ${backfilledCount} organisations`);
+    }
+
+    return backfilledCount;
   }
 }
 
