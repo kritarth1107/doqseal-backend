@@ -1,4 +1,4 @@
-import User from '../model/user.model';
+import User, { generateUniqueUserNumber } from '../model/user.model';
 import Organisation from '../model/organisation.model';
 import Membership from '../model/membership.model';
 import { v4 as uuidv4 } from 'uuid';
@@ -44,6 +44,7 @@ export class UserService {
 
     return {
       userId: user.userId,
+      userNumber: (user as any).userNumber || null,
       name: user.name,
       email: user.email,
       avatar: user.avatar,
@@ -216,6 +217,54 @@ export class UserService {
       avatar: uploaded.url,
       userId,
     };
+  }
+
+  /**
+   * Backfill userNumber for all existing users that don't have one.
+   * Called at startup to ensure all users have a unique 12-digit userNumber.
+   */
+  public async backfillUserNumbers(): Promise<number> {
+    const usersWithoutNumber = await User.find({
+      $or: [
+        { userNumber: { $exists: false } },
+        { userNumber: null },
+      ],
+      deletedAt: null,
+    });
+
+    let backfilledCount = 0;
+
+    for (const user of usersWithoutNumber) {
+      let attempts = 0;
+      const maxAttempts = 5;
+
+      while (attempts < maxAttempts) {
+        try {
+          const newNumber = await generateUniqueUserNumber();
+          user.userNumber = newNumber;
+          await user.save();
+          backfilledCount++;
+          break;
+        } catch (err: unknown) {
+          const error = err as { code?: number };
+          if (error.code === 11000) {
+            attempts++;
+            if (attempts >= maxAttempts) {
+              console.error(`[backfill] Failed to assign userNumber to user ${user.userId} after ${maxAttempts} attempts`);
+            }
+          } else {
+            console.error(`[backfill] Error assigning userNumber to user ${user.userId}:`, err);
+            break;
+          }
+        }
+      }
+    }
+
+    if (backfilledCount > 0) {
+      console.log(`[backfill] Assigned userNumber to ${backfilledCount} users`);
+    }
+
+    return backfilledCount;
   }
 }
 

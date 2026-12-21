@@ -193,6 +193,12 @@ class ServerManager {
         console.log(`✅ Backfilled orgNumber for ${backfilled} organisations`);
       }
 
+      const userService = (await import('./service/user.service')).default;
+      const userBackfilled = await userService.backfillUserNumbers();
+      if (userBackfilled > 0) {
+        console.log(`✅ Backfilled userNumber for ${userBackfilled} users`);
+      }
+
       console.log('🐇 Connecting to RabbitMQ...');
       await RabbitMQUtil.init();
       console.log('✅ RabbitMQ connection established');
