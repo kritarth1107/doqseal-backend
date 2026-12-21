@@ -117,22 +117,37 @@ export class BillingController {
 
   public async cashfreeWebhook(request: FastifyRequest, reply: FastifyReply) {
     try {
+      if (!cashfreeClient.isWebhookConfigured()) {
+        return responseUtil.error(
+          reply,
+          'Webhook verification not configured',
+          503
+        );
+      }
+
       const signature = String(request.headers['x-webhook-signature'] || '');
       const timestamp = String(request.headers['x-webhook-timestamp'] || '');
+
+      if (!signature || !timestamp) {
+        return responseUtil.error(
+          reply,
+          'Missing required webhook signature headers',
+          401
+        );
+      }
+
       const rawBody =
         typeof (request as any).rawBody === 'string'
           ? (request as any).rawBody
           : JSON.stringify(request.body || {});
 
-      if (cashfreeClient.isConfigured() && signature && timestamp) {
-        const ok = verifyCashfreeWebhookSignature({
-          signature,
-          timestamp,
-          rawBody,
-        });
-        if (!ok) {
-          return responseUtil.error(reply, 'Invalid webhook signature', 401);
-        }
+      const ok = verifyCashfreeWebhookSignature({
+        signature,
+        timestamp,
+        rawBody,
+      });
+      if (!ok) {
+        return responseUtil.error(reply, 'Invalid webhook signature', 401);
       }
 
       const payload = (request.body || {}) as Record<string, any>;
@@ -150,17 +165,32 @@ export class BillingController {
 
   public async razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
     try {
+      if (!razorpayClient.isWebhookConfigured()) {
+        return responseUtil.error(
+          reply,
+          'Webhook verification not configured',
+          503
+        );
+      }
+
       const signature = String(request.headers['x-razorpay-signature'] || '');
+
+      if (!signature) {
+        return responseUtil.error(
+          reply,
+          'Missing required webhook signature header',
+          401
+        );
+      }
+
       const rawBody =
         typeof (request as any).rawBody === 'string'
           ? (request as any).rawBody
           : JSON.stringify(request.body || {});
 
-      if (razorpayClient.isConfigured() && signature) {
-        const ok = verifyRazorpayWebhookSignature({ signature, rawBody });
-        if (!ok) {
-          return responseUtil.error(reply, 'Invalid webhook signature', 401);
-        }
+      const ok = verifyRazorpayWebhookSignature({ signature, rawBody });
+      if (!ok) {
+        return responseUtil.error(reply, 'Invalid webhook signature', 401);
       }
 
       const payload = (request.body || {}) as Record<string, any>;
